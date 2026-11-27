@@ -819,6 +819,20 @@
   }
   .tile.tile-new:hover, .tile.tile-new:active{ background:var(--gold-1); }
   .tile-count{ width:auto; padding:9px 18px 0; white-space:nowrap; }
+
+  /* ---------- OPCIONES DE PAGO (FRASCO COMPLETO) ---------- */
+  .pay-sheet{ position:fixed; inset:0; z-index:500; background:rgba(0,0,0,.78); display:flex; align-items:center; justify-content:center; padding:20px; }
+  .pay-box{ position:relative; width:100%; max-width:420px; background:#151210; border:1px solid var(--gold-3); padding:30px 22px 24px; text-align:center; box-shadow:0 24px 60px rgba(0,0,0,.6); }
+  .pay-box h3{ font-family:'Cormorant Garamond',serif; font-style:italic; font-weight:400; font-size:28px; color:var(--gold-1); margin:6px 0 10px; line-height:1.15; }
+  .pay-total{ font-size:14px; color:var(--cream-dim); margin-bottom:18px; }
+  .pay-total strong{ color:var(--gold-1); font-weight:500; }
+  .pay-ask{ font-size:11px; letter-spacing:.2em; text-transform:uppercase; color:var(--rose-gold); margin-bottom:12px; }
+  .pay-opt{ display:flex; justify-content:space-between; align-items:center; gap:12px; padding:15px 16px; margin-top:10px; border:1px solid rgba(201,162,75,.55); background:linear-gradient(180deg, rgba(201,162,75,.12), rgba(0,0,0,.3)); color:var(--gold-1); text-decoration:none; text-align:left; }
+  .pay-opt strong{ font-weight:500; letter-spacing:.08em; font-size:15px; }
+  .pay-opt span{ font-size:13px; color:var(--cream-dim); text-align:right; }
+  .pay-opt:hover, .pay-opt:active{ background:var(--gold-2); border-color:var(--gold-2); color:#171310; }
+  .pay-opt:hover span, .pay-opt:active span{ color:#171310; }
+  .pay-close{ position:absolute; top:6px; right:10px; background:none; border:0; color:var(--gold-1); font-size:30px; line-height:1; cursor:pointer; padding:6px 10px; }
 </style>
 <!-- Google Analytics (GA4) -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-QW761DXYN4"></script>
@@ -1059,7 +1073,7 @@ const PRODUCTS = [
     notes: { salida: "Salvia esclarea", corazon: "Jazmín egipcio, notas marinas", fondo: "Ámbar, ámbar gris, notas minerales" },
     sizes: [{ml:5, price:110}, {ml:10, price:200}],
     bestseller: true, bestsellerRank: 3,
-    fullBottle: { price:1100 }
+    fullBottle: { price:1150 }
   },
   {
     brand: "Ariana Grande", name: "Cloud", family: "floral", gender: "damas", image: "arianacloud.jpg",
@@ -1122,6 +1136,7 @@ const PRODUCTS = [
     brand: "Valentino", name: "Uomo Born in Roma Extradose", family: "amaderado", gender: "caballeros", image: "valentino.jpg",
     notes: { salida: "Especias, bergamota, mandarina", corazon: "Vetiver, lavanda silvestre", fondo: "Ámbar, maderas" },
     sizes: [{ml:5, price:230}, {ml:10, price:380}],
+    soldOut: true,
     fullBottle: { price:3300 },
     isNew: true
   },
@@ -1324,13 +1339,56 @@ function openProductModal(p, color){
 
 function fullBottleBlock(p){
   if (!p.fullBottle) return '';
-  const msg = waLink(`Hola, quiero pedir el frasco completo (100ml) de ${p.brand} ${p.name}. Vi que cuesta $${p.fullBottle.price} MXN.`);
   return `
     <div class="full-bottle">
       <span>Frasco completo (100ml): <strong>$${p.fullBottle.price} MXN</strong> · por pedido</span>
-      <a href="${msg}" target="_blank" rel="noopener">Pedir por WhatsApp</a>
+      <a href="#" class="fb-order" data-fb="${encodeURIComponent(p.name)}">Pedir por WhatsApp</a>
     </div>`;
 }
+
+// Opciones de pago del frasco completo: 1, 2 o 3 pagos
+function splitPayments(total, n){
+  const base = Math.floor(total / n), rest = total - base * n;
+  return Array.from({length:n}, (_, k) => base + (k < rest ? 1 : 0));
+}
+const peso = n => '$' + n.toLocaleString('es-MX');
+function closePaySheet(){
+  const el = document.getElementById('paySheet');
+  if (el) el.remove();
+}
+function openPaySheet(p){
+  if (!p || !p.fullBottle) return;
+  closePaySheet();
+  const total = p.fullBottle.price;
+  const opts = [1,2,3].map(n => {
+    const parts = splitPayments(total, n);
+    const label = n === 1 ? '1 pago' : n + ' pagos';
+    const detail = n === 1 ? peso(total) : parts.map(peso).join(' + ');
+    const msg = waLink(`Hola, quiero pedir el frasco completo (100ml) de ${p.brand} ${p.name} ($${total} MXN). Quiero pagarlo en ${label}: ${parts.map(peso).join(' + ')}.`);
+    return `<a class="pay-opt" href="${msg}" target="_blank" rel="noopener"><strong>${label}</strong><span>${detail}</span></a>`;
+  }).join('');
+  const el = document.createElement('div');
+  el.id = 'paySheet';
+  el.className = 'pay-sheet';
+  el.innerHTML = `
+    <div class="pay-box" role="dialog" aria-label="Opciones de pago">
+      <button type="button" class="pay-close" aria-label="Cerrar">×</button>
+      <p class="eyebrow">Frasco completo · 100 ml</p>
+      <h3>${p.brand} ${p.name}</h3>
+      <p class="pay-total">Total: <strong>${peso(total)} MXN</strong></p>
+      <p class="pay-ask">¿Cómo quieres pagarlo?</p>
+      ${opts}
+    </div>`;
+  el.addEventListener('click', e => { if (e.target === el || e.target.closest('.pay-close')) closePaySheet(); });
+  document.body.appendChild(el);
+}
+document.addEventListener('click', e => {
+  const a = e.target.closest('.fb-order');
+  if (!a) return;
+  e.preventDefault(); e.stopPropagation();
+  openPaySheet(PRODUCTS.find(x => x.name === decodeURIComponent(a.dataset.fb)));
+}, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closePaySheet(); });
 
 function buildCard(p, i){
   const color = FAMILY_COLORS[p.family] || "#C9A24B";
